@@ -1,0 +1,46 @@
+TrailPulse validation baseline — phone 0.8.0 / watch 0.5.1
+
+Repository preparation checks — 2026-12-26:
+- Clean checkout build through the checksum-pinned Gradle wrapper passed.
+- 58 core, 3 phone HTTP and 2 legacy relay tests passed.
+- Both application APKs and both instrumentation APKs compiled.
+- Android lint passed with the warning counts below.
+- Bundled watch bytes/version/checksum matched the standalone artifact.
+- actionlint passed for the GitHub Actions workflow.
+- Indexed source check and known private-credential comparison passed.
+- Local documentation links resolved; private/build paths were ignored.
+
+Application checks:
+- 58 core tests and 3 phone HTTP tests passed.
+- Phone lint: zero errors, 26 warnings. Watch lint: zero errors, 23 warnings.
+- Phone/watch APK builds passed.
+- Watch instrumentation: repeated fresh speed/cadence/battery readings remained
+  visible between ticks; expired state cleared. Passed on Pixel Watch hardware.
+- Bundled, exported and standalone watch APK bytes matched.
+
+Hardware observations:
+- SC-E7000 UUID-filtered discovery from a disconnected state and reconnection
+  passed; the telemetry service/characteristic were present.
+- Stationary battery, assist mode, cadence, raw assist and bike speed displayed.
+- Automatic watch HR reached the phone.
+- Saved eight-field watch layout and imperial units synchronized to the watch.
+- Android Share chooser exported the bundled installer successfully.
+- Database comparisons preserved all pre-existing ride/sample/raw/heart and
+  recording-management rows; integrity check passed.
+- No recording was created or uploaded during those checks.
+
+Earlier device checks:
+- Recording database upgrades and recoverable rename/remove/restore.
+- Map pinch isolation with outside-page scrolling.
+- Plot pinch/button zoom and axis reset.
+- Watch crown scrolling and phone-managed layout delivery.
+
+Limits:
+- No full long moving/screen-off ride was performed for the latest update.
+- Other Shimano models/firmware are not covered by the SC-E7000 live check.
+- Gear/elevation and wheel calibration accuracy require field validation.
+- Save watch APK document-provider UI was not separately exercised; the shared
+  asset export path was verified through the Share action.
+- CI compiles instrumentation APKs but does not run real-device acceptance tests.
+- A GitHub Actions workflow result is available only after the workflow runs on
+  GitHub; successful local checks are not a claimed remote CI result.

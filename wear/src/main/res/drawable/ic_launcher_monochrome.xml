@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Silhouette of the supplied mountain/trail artwork for themed launchers.
+     Geometry uses the original 1254px canvas and the same inset as the color icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1254" android:viewportHeight="1254">
+    <group android:scaleX="0.68" android:scaleY="0.68"
+        android:translateX="200.64" android:translateY="200.64">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M137,757 L429,387 L469,426 L635,213 L820,468 L870,412 L1118,782 L937,694 L847,557 L811,569 L635,346 L595,458 L468,543 L427,510 L350,662 Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M693,458 C721,484 710,483 675,496 C634,512 590,531 590,540 C590,556 721,576 784,597 C821,609 816,624 785,640 L604,731 C642,734 809,741 873,759 C932,776 937,805 875,851 C815,897 763,929 708,969 C733,992 650,1039 529,1039 C439,1039 365,1015 406,972 C445,934 556,876 699,817 C748,794 683,791 587,788 C466,784 334,781 368,747 C386,727 549,673 689,620 C699,616 708,617 687,611 C629,597 565,585 527,569 C479,549 533,519 589,502 C633,487 667,484 691,478 C702,475 698,467 693,458 Z" />
+    </group>
+</vector>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the mountain and trail within the adaptive icon's 66dp safe zone.
+     Fractional insets keep the same proportions at every launcher size. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16%" android:insetTop="16%"
+    android:insetRight="16%" android:insetBottom="16%">
+    <bitmap android:src="@drawable/trailpulse_launcher_art"
+        android:gravity="fill" android:filter="true" />
+</inset>

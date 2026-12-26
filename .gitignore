@@ -1,0 +1,57 @@
+# Local tools and generated output
+.idea/
+.vscode/
+*.iml
+.gradle/
+.kotlin/
+**/build/
+local.properties
+captures/
+.DS_Store
+Thumbs.db
+node_modules/
+
+# Credentials and signing material (templates are safe to commit)
+.env
+.env.*
+!.env.example
+strava-credentials*.json
+secrets/
+private-strava/
+secrets.*
+!secrets.example.*
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# User recordings, diagnostics and backups
+server/data/
+recordings/
+backups/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.gpx
+*.tcx
+*.fit
+*.log
+*.hprof
+*.tar
+*.tar.gz
+*.tgz
+
+# Distribute binaries through releases, not source history
+*.apk
+*.aab
+*.apks
+*.zip
+
+# Do not accidentally copy the surrounding development workspace
+/work/
+/outputs/
