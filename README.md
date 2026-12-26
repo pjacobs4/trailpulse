@@ -23,6 +23,28 @@ Install the phone APK on your Android phone and the watch APK on your Wear OS wa
 
 Successful updates to `main` automatically publish both APKs and refresh these links. See [release publishing](docs/PUBLISHING.md) for setup and troubleshooting.
 
+## Screenshots
+
+Captured from the running Android and Wear OS apps with simulated telemetry and a demo route. No personal recordings, locations or heart-rate data are shown.
+
+### Phone
+
+| Live ride dashboard | Route colored by telemetry |
+| --- | --- |
+| <img src="docs/screenshots/phone-live.png" width="280" alt="Phone live ride dashboard with demo speed, heart rate, distance, elevation and bike telemetry"> | <img src="docs/screenshots/phone-route.png" width="280" alt="Phone route map with a speed color scale"> |
+
+| Multiple telemetry signals | Recording replay |
+| --- | --- |
+| <img src="docs/screenshots/phone-telemetry.png" width="280" alt="Phone telemetry plot with selectable signals, y-axis labels and reset controls"> | <img src="docs/screenshots/phone-replay.png" width="280" alt="Saved demo recording with route colors and a replay position slider"> |
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+### Watch
+
+| Live dashboard | Ride controls |
+| --- | --- |
+| <img src="docs/screenshots/watch-live.png" width="240" alt="Wear OS dashboard showing demo moving time, distance, speed and heart rate"> | <img src="docs/screenshots/watch-controls.png" width="240" alt="Wear OS ride controls with pause and finish buttons"> |
+
 ## Features
 
 - Live bike battery, assist mode, raw assist level, cadence and bike speed; GPS, altitude, ascent and descent on the phone.
