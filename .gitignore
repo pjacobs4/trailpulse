@@ -10,6 +10,8 @@ captures/
 .DS_Store
 Thumbs.db
 node_modules/
+__pycache__/
+*.pyc
 
 # Credentials and signing material (templates are safe to commit)
 .env

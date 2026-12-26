@@ -55,7 +55,9 @@ Enter the code displayed by the watch when `adb pair` prompts. Use the current a
 
 Phone and watch must use the same package ID and signing certificate for Wear Data Layer. The default debug key is generated locally, so debug builds from another computer or a GitHub Actions run may not update an existing install. Retain the original signing key privately for compatible updates. Do not uninstall an app containing recordings merely to bypass a signing mismatch.
 
-This repository does not include signing keys or a configured release-signing process. Unsigned release outputs are not ready to sideload. Store distribution and durable signed releases need a separately managed signing identity, privacy information and hardware validation. CI debug APKs are build artifacts, not a stable upgrade channel.
+The automatic publishing job restores the original development key from a private GitHub Actions secret and verifies its certificate before publishing both APKs. Use the [published APKs](https://github.com/pjacobs4/trailpulse#download-apks) for compatible updates; ordinary CI debug artifacts still use an ephemeral key. See [PUBLISHING.md](PUBLISHING.md) for setup. No signing keys are included in this repository.
+
+To reproduce a publishing build locally, set `TRAILPULSE_SIGNING_STORE_FILE` to the original private development keystore and pass `-PciVersionCode=NUMBER -PciVersionSuffix=dev.NUMBER` to Gradle. These overrides affect both apps and the bundled installer. Choose a code above the installed version only when intentionally distributing an update. Defaults remain unchanged for ordinary local builds. Unsigned release-variant outputs are not ready to sideload; Play Store production distribution needs a separately managed release process.
 
 ## Device tests
 

@@ -9,14 +9,18 @@ Android and Wear OS ride recording for Shimano STEPS e-bikes. Combine bike telem
 [![Build](https://github.com/pjacobs4/trailpulse/actions/workflows/build.yml/badge.svg)](https://github.com/pjacobs4/trailpulse/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Development software:** phone **0.8.0**, watch **0.5.1**. Tested with an SC-E7000-equipped Shimano EP8 bike and Pixel watches. Matching Bluetooth services do not guarantee support for every Shimano model or firmware. This is an independent project, not an official Shimano, Google or Strava app.
+**Development software.** Tested with an SC-E7000-equipped Shimano EP8 bike and Pixel watches. Matching Bluetooth services do not guarantee support for every Shimano model or firmware. This is an independent project, not an official Shimano, Google or Strava app.
 
+<!-- trailpulse-downloads:start -->
 ## Download APKs
 
 - [Download phone APK — 0.8.0](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/TrailPulse-phone-0.8.0.apk)
 - [Download watch APK — 0.5.1](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/TrailPulse-watch-0.5.1.apk)
 
 Install the phone APK on your Android phone and the watch APK on your Wear OS watch. These are development builds. See the [installation instructions](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/INSTALL.txt), [SHA-256 checksums](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/SHA256SUMS.txt), and [release notes](https://github.com/pjacobs4/trailpulse/releases/tag/v0.8.0).
+<!-- trailpulse-downloads:end -->
+
+Successful updates to `main` automatically publish both APKs and refresh these links. See [release publishing](docs/PUBLISHING.md) for setup and troubleshooting.
 
 ## Features
 

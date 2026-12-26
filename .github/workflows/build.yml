@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
@@ -23,6 +23,8 @@ jobs:
           persist-credentials: false
       - name: Check repository contents
         run: python3 scripts/check_repository.py
+      - name: Test release safeguards
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -93,3 +95,12 @@ jobs:
       - name: Test relay prototype
         run: node --test
         working-directory: server
+
+  publish:
+    needs: [android, legacy-relay]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    secrets:
+      TRAILPULSE_KEYSTORE_BASE64: ${{ secrets.TRAILPULSE_KEYSTORE_BASE64 }}

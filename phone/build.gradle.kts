@@ -6,7 +6,16 @@ plugins { id("com.android.application"); kotlin("android"); kotlin("plugin.seria
 android {
     namespace = "dev.trailpulse.phone"
     compileSdk = 36
-    defaultConfig { applicationId = "dev.trailpulse.app"; minSdk = 31; targetSdk = 36; versionCode = 10; versionName = "0.8.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "dev.trailpulse.app"; minSdk = 31; targetSdk = 36; versionCode = providers.gradleProperty("ciVersionCode").orNull?.toInt() ?: 10; versionName = "0.8.0" + (providers.gradleProperty("ciVersionSuffix").orNull?.let { "-$it" } ?: ""); testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    // CI supplies the existing private development key only for publishing.
+    providers.environmentVariable("TRAILPULSE_SIGNING_STORE_FILE").orNull?.let { signingFile ->
+        signingConfigs.getByName("debug") {
+            storeFile = file(signingFile)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }
     androidResources { noCompress += "apk" }

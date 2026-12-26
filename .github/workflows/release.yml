@@ -1,0 +1,81 @@
+name: Publish phone and watch APKs
+
+on:
+  workflow_call:
+    secrets:
+      TRAILPULSE_KEYSTORE_BASE64:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'pjacobs4/trailpulse' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      EXPECTED_SIGNING_SHA256: 582c8529e0a88acb8cbf4700fb4a2efeecc9bba69f1f9876122fb15ccf500562
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare release identity and resume an existing release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py lookup
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: steps.release.outputs.reused != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        if: steps.release.outputs.reused != 'true'
+      - name: Set up Android SDK
+        if: steps.release.outputs.reused != 'true'
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          cmdline-tools-version: '12266719'
+          log-accepted-android-sdk-licenses: false
+      - name: Install SDK packages
+        if: steps.release.outputs.reused != 'true'
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools"
+      - name: Restore private signing identity
+        if: steps.release.outputs.reused != 'true'
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.TRAILPULSE_KEYSTORE_BASE64 }}
+        run: |
+          python3 - <<'PYCODE'
+          import base64, os
+          from pathlib import Path
+          encoded = os.environ.get('SIGNING_KEY_BASE64', '')
+          if not encoded:
+              raise SystemExit('Missing TRAILPULSE_KEYSTORE_BASE64 Actions secret; see docs/PUBLISHING.md.')
+          path = Path(os.environ['RUNNER_TEMP']) / 'trailpulse-signing.keystore'
+          path.write_bytes(base64.b64decode(encoded, validate=True))
+          path.chmod(0o600)
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'TRAILPULSE_SIGNING_STORE_FILE={path}\n')
+          PYCODE
+      - name: Build both apps with increasing update version codes
+        if: steps.release.outputs.reused != 'true'
+        env:
+          VERSION_CODE: ${{ steps.release.outputs.version_code }}
+        run: >-
+          ./gradlew --no-daemon --no-configuration-cache
+          -PciVersionCode="$VERSION_CODE" -PciVersionSuffix="dev.$VERSION_CODE"
+          :phone:assembleDebug
+      - name: Verify signatures, versions and bundled watch; package release
+        if: steps.release.outputs.reused != 'true'
+        run: python3 scripts/publish_release.py package
+      - name: Publish verified assets and update README links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py publish
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/trailpulse-signing.keystore"
