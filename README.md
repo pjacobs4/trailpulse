@@ -14,10 +14,11 @@ Android and Wear OS ride recording for Shimano STEPS e-bikes. Combine bike telem
 <!-- trailpulse-downloads:start -->
 ## Download APKs
 
-- [Download phone APK — 0.8.0](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/TrailPulse-phone-0.8.0.apk)
-- [Download watch APK — 0.5.1](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/TrailPulse-watch-0.5.1.apk)
+<!-- trailpulse-build: 1016 -->
+- [Download phone APK — 0.8.0-dev.1016](https://github.com/pjacobs4/trailpulse/releases/download/build-1016/TrailPulse-phone.apk)
+- [Download watch APK — 0.5.1-dev.1016](https://github.com/pjacobs4/trailpulse/releases/download/build-1016/TrailPulse-watch.apk)
 
-Install the phone APK on your Android phone and the watch APK on your Wear OS watch. These are development builds. See the [installation instructions](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/INSTALL.txt), [SHA-256 checksums](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/SHA256SUMS.txt), and [release notes](https://github.com/pjacobs4/trailpulse/releases/tag/v0.8.0).
+Install the phone APK on your Android phone and the watch APK on your Wear OS watch. These are development builds. See the [installation instructions](https://github.com/pjacobs4/trailpulse/releases/download/build-1016/INSTALL.txt), [SHA-256 checksums](https://github.com/pjacobs4/trailpulse/releases/download/build-1016/SHA256SUMS.txt), and [release notes](https://github.com/pjacobs4/trailpulse/releases/tag/build-1016).
 <!-- trailpulse-downloads:end -->
 
 Successful updates to `main` automatically publish both APKs and refresh these links. See [release publishing](docs/PUBLISHING.md) for setup and troubleshooting.
