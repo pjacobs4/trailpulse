@@ -11,6 +11,13 @@ Android and Wear OS ride recording for Shimano STEPS e-bikes. Combine bike telem
 
 **Development software:** phone **0.8.0**, watch **0.5.1**. Tested with an SC-E7000-equipped Shimano EP8 bike and Pixel watches. Matching Bluetooth services do not guarantee support for every Shimano model or firmware. This is an independent project, not an official Shimano, Google or Strava app.
 
+## Download APKs
+
+- [Download phone APK — 0.8.0](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/TrailPulse-phone-0.8.0.apk)
+- [Download watch APK — 0.5.1](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/TrailPulse-watch-0.5.1.apk)
+
+Install the phone APK on your Android phone and the watch APK on your Wear OS watch. These are development builds. See the [installation instructions](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/INSTALL.txt), [SHA-256 checksums](https://github.com/pjacobs4/trailpulse/releases/download/v0.8.0/SHA256SUMS.txt), and [release notes](https://github.com/pjacobs4/trailpulse/releases/tag/v0.8.0).
+
 ## Features
 
 - Live bike battery, assist mode, raw assist level, cadence and bike speed; GPS, altitude, ascent and descent on the phone.
@@ -27,7 +34,7 @@ Android and Wear OS ride recording for Shimano STEPS e-bikes. Combine bike telem
 
 ## Get started
 
-1. [Build and install both apps](docs/BUILDING.md). The phone and watch must share a package ID and signing certificate.
+1. [Download the APKs](#download-apks) or [build and install both apps](docs/BUILDING.md). The phone and watch must share a package ID and signing certificate.
 2. Grant location/Bluetooth permissions on the phone and heart-rate/activity permissions on the watch.
 3. Turn on the bike, open **Bikes → Add bike · scan**, add it and connect. Live readings start immediately.
 4. Enable **Settings → Ready for watch control** while the phone app is open if you want to start a ride from the watch later.
