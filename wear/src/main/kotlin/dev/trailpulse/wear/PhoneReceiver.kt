@@ -58,22 +58,33 @@ object WatchSpeech {
     private val pending=mutableListOf<Triple<Context,BatteryAnnouncement,String>>()
     private val seen=mutableSetOf<String>()
     private val main=Handler(Looper.getMainLooper())
+    private val speaking=mutableSetOf<String>()
+    private val releaseEngine=Runnable { tts?.shutdown(); tts=null; ready=false; pending.clear(); speaking.clear() }
+    private fun completed(id: String) { main.post {
+        speaking.remove(id)
+        if(speaking.isEmpty()) { main.removeCallbacks(releaseEngine); main.postDelayed(releaseEngine,5000) }
+    } }
     fun speak(c: Context,a: BatteryAnnouncement,node: String) { main.post {
         if(a.id in seen) return@post
+        main.removeCallbacks(releaseEngine)
+        // Also release a failed/stalled engine that never delivers completion callbacks.
+        main.postDelayed(releaseEngine,60000)
         if(!ready) {
             pending.add(Triple(c,a,node))
             if(tts==null) tts=TextToSpeech(c) { status -> main.post {
                 ready=status==TextToSpeech.SUCCESS
                 if(ready) { val all=pending.toList(); pending.clear(); all.forEach { speak(it.first,it.second,it.third) } }
+                else releaseEngine.run()
             } }
             return@post
         }
         tts!!.language=Locale.getDefault()
         tts!!.setOnUtteranceProgressListener(object: UtteranceProgressListener() {
             override fun onStart(id: String) { Wearable.getMessageClient(c).sendMessage(node,"/battery/ack",id.toByteArray()) }
-            override fun onDone(id: String) = Unit
-            @Deprecated("Legacy") override fun onError(id: String) = Unit
+            override fun onDone(id: String) { completed(id) }
+            @Deprecated("Legacy") override fun onError(id: String) { completed(id) }
         })
-        if(tts!!.speak(a.text,TextToSpeech.QUEUE_ADD,null,a.id)==TextToSpeech.SUCCESS) seen.add(a.id)
+        if(tts!!.speak(a.text,TextToSpeech.QUEUE_ADD,null,a.id)==TextToSpeech.SUCCESS) { seen.add(a.id); speaking.add(a.id) }
+        else completed(a.id)
     } }
 }

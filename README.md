@@ -50,6 +50,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 - Live bike battery, assist mode, raw assist level, cadence and bike speed; GPS, altitude, ascent and descent on the phone.
 - Recording through a foreground service, including with the phone screen off; raw accessible BLE events preserved alongside decoded samples.
 - Wear OS dashboard with automatic heart rate, crown scrolling, phone-configured fields/order, and remote start, pause and finish controls.
+- Battery-saving idle watch behavior: HR preview only while the app is visible and awake, with background HR retained during a ride.
 - Configurable battery announcements on the watch with phone fallback.
 - Bike discovery by Shimano service UUIDs, saved bikes, per-bike settings and reconnecting to the latest bike.
 - Gear estimation from speed/cadence, configurable drivetrain ratios and tolerance, and wheel-circumference calibration using a known gear.

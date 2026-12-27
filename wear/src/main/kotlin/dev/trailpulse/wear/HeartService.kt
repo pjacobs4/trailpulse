@@ -27,6 +27,8 @@ object WatchLive {
     val heartAt=MutableStateFlow(0L)
     val imperial=MutableStateFlow(false)
     val layout=MutableStateFlow(WatchLayout())
+    var interactive=false
+    var startingUntil=0L // elapsed realtime; never persisted across a process restart
 }
 
 /** Local durable outbox + unique DataItems. Live messages supplement, never replace, stored samples. */
@@ -54,6 +56,7 @@ class HeartService: Service() {
     companion object { var instance: HeartService?=null; private set }
     private sealed interface Command {
         data class State(val value: RideState): Command
+        data object Visibility: Command
         data object SensorEnded: Command
         data object Stop: Command
     }
@@ -73,14 +76,17 @@ class HeartService: Service() {
     private var batchingApplied=false
     private var started=false
     private var ending=false
+    private var restartRequested=false
+    private var shutdownComplete=false
+    private var flushJob: Job?=null
+    private var startTimeout: Job?=null
     @Volatile private var destroyed=false
-    private var wake: PowerManager.WakeLock?=null
     override fun onBind(intent: Intent?) = null
     override fun onCreate() {
         super.onCreate(); instance=this
+        WatchStateCache.restore(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("hr","Live heart rate",NotificationManager.IMPORTANCE_LOW))
         notifyMonitoring(false)
-        wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"TrailPulse:heart-transfer").apply { setReferenceCounted(false) }
     }
     private fun notifyMonitoring(recording: Boolean) {
         val intent=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -95,7 +101,9 @@ class HeartService: Service() {
     @android.annotation.SuppressLint("RestrictedApi", "WrongConstant")
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
         if(intent?.action=="STOP") { if(started) end() else stopSelf(); return START_NOT_STICKY }
-        if(started) return START_STICKY
+        val restartMode=if(WatchLive.state.value.recording) START_STICKY else START_NOT_STICKY
+        if(ending) { restartRequested=WatchLive.interactive; return restartMode }
+        if(started) { commands.trySend(Command.Visibility); return restartMode }
         started=true
         scope.launch {
             runCatching {
@@ -112,10 +120,11 @@ class HeartService: Service() {
                 val cached=WatchLive.state.value
                 val fresh=watchReadingFresh(cached.sentAt,System.currentTimeMillis(),30000)
                 configure(if(cached.recording && (fresh || cached.rideId==ownedRide)) cached else cached.copy(recording=false,rideId="",startedAt=0))
-                scope.launch { while(isActive) { outbox.flush(); delay(5000) } }
+                if(ending) { if(!shutdownComplete) shutdownSensor(); return@launch }
                 for(command in commands) {
                     when(command) {
                         is Command.State -> configure(command.value)
+                        Command.Visibility -> configure(state)
                         Command.SensorEnded -> {
                             val info=client.getCurrentExerciseInfoAsync().await()
                             // An end callback can arrive after end -> prepare has already completed.
@@ -123,27 +132,43 @@ class HeartService: Service() {
                                 WatchLive.message.value=if(info.exerciseTrackedStatus==ExerciseTrackedStatus.OTHER_APP_IN_PROGRESS)
                                     "Another workout is using the sensor. Reopen TrailPulse after it ends."
                                 else "Heart-rate session ended. Reopen TrailPulse to resume automatically."
-                                ending=true; stopSelf(); break
+                                ending=true; shutdownSensor(); break
                             }
                         }
                         Command.Stop -> { shutdownSensor(); break }
                     }
+                    if(shutdownComplete) break
                 }
             }.onFailure {
                 if(it is CancellationException) throw it
                 WatchLive.message.value=it.message?:"Heart rate could not start"
-                android.util.Log.e("TrailPulseHR","Heart service failed",it); stopSelf()
+                android.util.Log.e("TrailPulseHR","Heart service failed",it)
+                ending=true; shutdownSensor()
             }
         }
-        return START_STICKY
+        return restartMode
     }
     private suspend fun configure(next: RideState) {
         if(ending || next.sentAt<state.sentAt) return
+        // Cached DataItems may outlive a completed ride. Only resume an owned session
+        // or a fresh phone confirmation; never resurrect a stale cached workout.
+        if(next.recording && mode!=SensorMode.RECORDING && session.getString("activeRide","")!=next.rideId &&
+            !watchReadingFresh(next.sentAt,System.currentTimeMillis(),30000)) return
         state=next
         val previousWindows=windows.windows
         windows.observe(next)
         if(previousWindows!=windows.windows) session.edit().putString("windows",wire.encodeToString(windows.windows)).commit()
         val recording=next.recording && next.rideId.isNotBlank()
+        if(recording || next.pendingFinishId.isNotBlank()) WatchLive.startingUntil=0
+        startTimeout?.cancel()
+        if(!watchNeedsHeart(next,WatchLive.interactive,WatchLive.startingUntil,SystemClock.elapsedRealtime())) {
+            ending=true; WatchLive.message.value="Heart rate paused to save battery"
+            shutdownSensor(); return
+        }
+        if(!recording && WatchLive.startingUntil>SystemClock.elapsedRealtime()) startTimeout=scope.launch {
+            delay((WatchLive.startingUntil-SystemClock.elapsedRealtime()).coerceAtLeast(1))
+            commands.trySend(Command.Visibility)
+        }
         val previous=mode
         if(recording) {
             if(mode!=SensorMode.RECORDING) client.startExerciseAsync(ExerciseConfig(
@@ -152,9 +177,14 @@ class HeartService: Service() {
             else if(!batchingApplied && batching.isNotEmpty()) client.overrideBatchingModesForActiveExerciseAsync(batching).await()
             batchingApplied=true
             mode=SensorMode.RECORDING
+            if(flushJob==null) flushJob=scope.launch { while(isActive) { outbox.flush(); delay(5000) } }
             if(session.getString("activeRide","")!=next.rideId) session.edit().putString("activeRide",next.rideId).remove("pendingStartAt").commit()
         } else {
-            if(mode==SensorMode.RECORDING) { mode=SensorMode.NONE; batchingApplied=false; client.endExerciseAsync().await() }
+            flushJob?.cancelAndJoin(); flushJob=null
+            if(mode==SensorMode.RECORDING) {
+                mode=SensorMode.NONE; batchingApplied=false; client.endExerciseAsync().await()
+                drainAndFlush()
+            }
             if(mode!=SensorMode.PREVIEW) client.prepareExerciseAsync(WarmUpConfig(ExerciseType.BIKING,setOf(DataType.HEART_RATE_BPM))).await()
             mode=SensorMode.PREVIEW
             session.edit().remove("activeRide").remove("pendingStartAt").apply()
@@ -163,6 +193,8 @@ class HeartService: Service() {
         if(previous!=mode) {
             WatchLive.message.value=if(recording) "Heart rate recording" else "Live heart rate"
             notifyMonitoring(recording)
+            // Update Android's restart policy when preview turns into a real ride (or ends).
+            startService(Intent(this,HeartService::class.java).setAction("MODE_CHANGED"))
         }
     }
     private val callback=object: ExerciseUpdateCallback {
@@ -175,43 +207,69 @@ class HeartService: Service() {
         }
         override fun onLapSummaryReceived(lapSummary: ExerciseLapSummary) = Unit
         override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
-            if(destroyed || ending) return
-            update.latestMetrics.getData(DataType.HEART_RATE_BPM).forEach { p ->
-                if(p.value !in 25.0..240.0) return@forEach
+            if(destroyed) return
+            val samples=update.latestMetrics.getData(DataType.HEART_RATE_BPM).mapNotNull { p ->
+                if(p.value !in 25.0..240.0) return@mapNotNull null
                 val at=System.currentTimeMillis()-SystemClock.elapsedRealtime()+p.timeDurationFromBoot.toMillis()
                 val h=HeartSample(windows.rideAt(at),UUID.randomUUID().toString(),at,p.value)
                 if(at>=WatchLive.heartAt.value) { WatchLive.heart.value=p.value; WatchLive.heartAt.value=at }
-                if(h.rideId.isNotBlank()) disk.submit {
-                    runCatching { outbox.append(h) }.onFailure { WatchLive.message.value="Heart-rate storage error: ${it.message}" }
-                }
-                wake?.acquire(15000L)
+                h
+            }
+            if(samples.isNotEmpty()) {
+                // One short, released lock per recorded batch; preview never holds a CPU lock.
+                val wake=if(samples.any { it.rideId.isNotBlank() })
+                    getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"TrailPulse:heart-transfer").apply { acquire(15000L) }
+                else null
+                val persisted=CompletableDeferred<Unit>()
+                if(!disk.submit {
+                    samples.filter { it.rideId.isNotBlank() }.forEach { h ->
+                        runCatching { outbox.append(h) }.onFailure { WatchLive.message.value="Heart-rate storage error: ${it.message}" }
+                    }
+                    persisted.complete(Unit)
+                }) persisted.complete(Unit)
                 scope.launch {
-                    runCatching { Wearable.getNodeClient(this@HeartService).connectedNodes.await().forEach { n ->
-                        Wearable.getMessageClient(this@HeartService).sendMessage(n.id,"/heart/live",wire.encodeToString(h).toByteArray()).await()
-                    } }
+                    try {
+                        persisted.await()
+                        val latest=samples.maxBy { it.at }
+                        runCatching { withTimeout(5000) { Wearable.getNodeClient(this@HeartService).connectedNodes.await().forEach { n ->
+                            Wearable.getMessageClient(this@HeartService).sendMessage(n.id,"/heart/live",wire.encodeToString(latest).toByteArray()).await()
+                        } } }
+                    } finally { if(wake?.isHeld==true) wake.release() }
                 }
             }
             if(update.exerciseStateInfo.state.isEnded) commands.trySend(Command.SensorEnded)
         }
     }
     fun phoneState(next: RideState) { if(!destroyed && !ending) commands.trySend(Command.State(next)) }
+    fun visibilityChanged() { if(!destroyed && !ending) commands.trySend(Command.Visibility) }
     fun end() { if(!ending && !destroyed) { ending=true; commands.trySend(Command.Stop) } }
     @android.annotation.SuppressLint("RestrictedApi", "WrongConstant")
     private suspend fun shutdownSensor() {
+        flushJob?.cancelAndJoin(); flushJob=null
+        startTimeout?.cancel(); WatchLive.startingUntil=0
         session.edit().remove("activeRide").remove("pendingStartAt").commit()
-        runCatching {
+        runCatching { withTimeout(5000) {
             if(client.getCurrentExerciseInfoAsync().await().exerciseTrackedStatus==ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS)
                 client.endExerciseAsync().await()
-        }
-        runCatching { client.clearUpdateCallbackAsync(callback).await() }
-        val drained=CompletableDeferred<Unit>(); if(disk.submit { drained.complete(Unit) }) drained.await()
-        runCatching { outbox.flush() }; stopSelf()
+        } }
+        mode=SensorMode.NONE
+        runCatching { withTimeout(5000) { client.clearUpdateCallbackAsync(callback).await() } }
+        drainAndFlush(); shutdownComplete=true
+        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
-    override fun onTaskRemoved(rootIntent: Intent?) { if(!state.recording) end(); super.onTaskRemoved(rootIntent) }
+    private suspend fun drainAndFlush() {
+        val drained=CompletableDeferred<Unit>(); if(disk.submit { drained.complete(Unit) }) drained.await()
+        runCatching { withTimeout(5000) { outbox.flush() } }
+    }
+    override fun onTaskRemoved(rootIntent: Intent?) { WatchLive.interactive=false; visibilityChanged(); super.onTaskRemoved(rootIntent) }
     override fun onDestroy() {
         destroyed=true; runCatching { client.clearUpdateCallbackAsync(callback) }
         WatchLive.active.value=false
         instance=null; commands.close(); disk.close(); scope.cancel()
-        if(wake?.isHeld==true) wake?.release(); super.onDestroy()
+        super.onDestroy()
+        // Reopening during the asynchronous shutdown must not leave preview stopped.
+        if(restartRequested && WatchLive.interactive) runCatching {
+            startForegroundService(Intent(this,HeartService::class.java).setAction("MONITOR"))
+        }
     }
 }

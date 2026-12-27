@@ -4,6 +4,10 @@
 
 Connect a bike from **Bikes** to start live bike/GPS preview. Open TrailPulse on the watch to start heart-rate measurement after permission is granted. Preview does not create a saved ride.
 
+Between rides, live HR preview runs only while TrailPulse is visible on the awake watch. Returning to the watch face or entering ambient/screen-off mode stops the sensor, foreground service and periodic HR transfers. Reopening or raising your wrist to TrailPulse resumes preview automatically. The phone streams idle telemetry only to an awake app; a lost preview subscription expires within 30 seconds. Ride controls and settings still synchronize when they change.
+
+Starting a ride on the phone also requests that the connected watch open TrailPulse to begin HR recording. If the watch is disconnected, locked or the request cannot be delivered, use **Open watch app** or open it directly. Once the watch confirms the ride, HR continues with the screen off, in the background and during a pause. Finishing the ride returns to the battery-saving preview behavior; a Save/Delete decision is not required to stop background HR.
+
 Tap **Start ride** on either device. For watch-initiated starts while the phone UI is in the background, first enable **Settings → Ready for watch control** while the phone is open. Keep the persistent recorder notification active and allow background usage in Android app settings. Explicit force-stop and OS restrictions can stop recording; the app cannot guarantee uninterrupted operation under every condition.
 
 **Finish ride** stops recording and offers **Save** or **Delete**. Delete hides the ride rather than erasing its base data. In **Recordings → Recently deleted**, use **Restore** to recover it. Rename and visibility changes do not alter existing Strava activities. Export recordings before uninstalling or clearing app storage; in-app recovery cannot undo those actions.

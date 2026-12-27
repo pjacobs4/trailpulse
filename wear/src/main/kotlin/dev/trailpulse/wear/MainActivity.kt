@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.ambient.AmbientLifecycleObserver
 import android.net.Uri
 import android.provider.Settings
@@ -36,9 +37,11 @@ import java.util.UUID
 class MainActivity: ComponentActivity() {
     private var ambient by mutableStateOf(false)
     private var ambientTick by mutableIntStateOf(0)
+    private var resumed=false
+    private var previewLease: Job?=null
     private val ambientObserver by lazy { AmbientLifecycleObserver(this,object: AmbientLifecycleObserver.AmbientLifecycleCallback {
-        override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) { ambient=true }
-        override fun onExitAmbient() { ambient=false }
+        override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) { ambient=true; updateInteractive() }
+        override fun onExitAmbient() { ambient=false; updateInteractive() }
         override fun onUpdateAmbient() { ambientTick++ }
     }) }
     private fun heartPermission()=if(Build.VERSION.SDK_INT>=36) "android.permission.health.READ_HEART_RATE" else Manifest.permission.BODY_SENSORS
@@ -56,7 +59,7 @@ class MainActivity: ComponentActivity() {
         if(heartGranted) ensureMonitoring() else WatchLive.message.value="Allow heart-rate permission to see live HR"
     }
     private fun ensureMonitoring() {
-        if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !WatchLive.interactive) return
         heartGranted=checkSelfPermission(heartPermission())==PackageManager.PERMISSION_GRANTED
         if(heartGranted) {
             runCatching { startForegroundService(Intent(this,HeartService::class.java).setAction("MONITOR")) }
@@ -76,10 +79,28 @@ class MainActivity: ComponentActivity() {
         runCatching { withTimeout(5000) { refreshState() } }
         ensureMonitoring()
     } }
-    override fun onResume() { super.onResume(); refreshAndMonitor() }
+    private fun sendPreviewPresence() {
+        // Check visibility when discovery completes so an old resume cannot renew after pause.
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            nodes.forEach { Wearable.getMessageClient(this).sendMessage(it.id,"/watch/preview",WatchLive.interactive.toString().toByteArray()) }
+        }
+    }
+    private fun updateInteractive() {
+        val interactive=resumed && !ambient && getSystemService(PowerManager::class.java).isInteractive
+        if(WatchLive.interactive==interactive) return
+        WatchLive.interactive=interactive
+        HeartService.instance?.visibilityChanged()
+        previewLease?.cancel(); previewLease=null
+        if(interactive) {
+            previewLease=lifecycleScope.launch { while(isActive) { sendPreviewPresence(); delay(15000) } }
+            refreshAndMonitor()
+        } else sendPreviewPresence()
+    }
+    override fun onResume() { super.onResume(); resumed=true; updateInteractive() }
+    override fun onPause() { resumed=false; updateInteractive(); super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); refreshAndMonitor() }
     override fun onDestroy() {
-        if(isFinishing && !WatchLive.state.value.recording) HeartService.instance?.end()
+        previewLease?.cancel()
         super.onDestroy()
     }
     override fun onCreate(state: Bundle?) {
@@ -99,18 +120,29 @@ class MainActivity: ComponentActivity() {
             fun send(action: String) { scope.launch {
                 sending=true
                 runCatching {
+                    if(action=="START") {
+                        WatchLive.startingUntil=SystemClock.elapsedRealtime()+10000
+                        HeartService.instance?.visibilityChanged()
+                    }
                     val node=Wearable.getNodeClient(this@MainActivity).connectedNodes.await().firstOrNull()?:error("Phone disconnected. Recording on the phone continues.")
                     val command=WatchCommand(UUID.randomUUID().toString(),action,if(action.endsWith("_FINISHED")) ride.pendingFinishId else ride.rideId)
                     Wearable.getMessageClient(this@MainActivity).sendMessage(node.id,"/ride/command",wire.encodeToString(command).toByteArray()).await()
                     WatchLive.message.value=if(action=="START") "Waiting for phone to start…" else "Waiting for phone confirmation…"
-                }.onFailure { WatchLive.message.value=it.message?:"Command failed" }
+                }.onFailure {
+                    WatchLive.startingUntil=0; HeartService.instance?.visibilityChanged()
+                    WatchLive.message.value=it.message?:"Command failed"
+                }
                 delay(2500); sending=false
             } }
             LaunchedEffect(Unit) {
                 runCatching {
                     HeartOutbox(this@MainActivity).flush()
                 }
-                while(isActive) { refreshTick++; delay(1000) }
+            }
+            LaunchedEffect(ambient) {
+                if(!ambient) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while(isActive) { refreshTick++; delay(1000) }
+                }
             }
             // Sensor and phone updates can arrive after the last periodic tick. Refresh
             // the display clock on every arrival so new values never look future-dated.
@@ -119,7 +151,7 @@ class MainActivity: ComponentActivity() {
             if(ambient) Surface(Modifier.fillMaxSize(),color=Color.Black) {
                 Column(Modifier.fillMaxSize().offset(x=(ambientTick%5-2).dp).padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     Text("TRAILPULSE",color=Color.LightGray,fontSize=11.sp)
-                    Text(if(ride.recording) "Ride recording" else "Live HR monitoring",color=Color.White,fontSize=17.sp)
+                    Text(if(ride.recording) "Ride recording" else "HR paused · saving battery",color=Color.White,fontSize=17.sp)
                     Text("Raise wrist for live data",color=Color.Gray,fontSize=11.sp)
                 }
             } else Surface(Modifier.fillMaxSize(),color=Color.Black) { Column(Modifier.fillMaxSize()

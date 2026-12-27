@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased — watch idle battery
+
+- Stop idle watch HR preview and its foreground service when TrailPulse is hidden or ambient; resume automatically when visible and awake.
+- Stop idle HR retry polling and background display ticks. Release recorded-batch wake locks after transfer instead of extending a continuous lock with each reading.
+- Release the watch speech engine after announcements finish, with a timeout for a stalled engine.
+- Subscribe to idle phone telemetry only while the watch app is awake; expire abandoned subscriptions after 30 seconds. Preserve immediate recording, finish/save and settings updates.
+- Request the watch app when starting a ride from the phone. Active and paused rides retain background HR recording, durable samples and reconnect behavior.
+- Add core policy tests and an emulator-only Health Services lifecycle test covering preview, background start confirmation, paused recording and finish.
+
 ## Unreleased — repository preparation
 
 - Add MIT license, public setup/usage documentation, contribution and issue templates.

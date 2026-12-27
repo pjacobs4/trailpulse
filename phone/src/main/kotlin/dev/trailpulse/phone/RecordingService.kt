@@ -5,11 +5,16 @@ import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
 import android.location.*
+import android.net.Uri
 import android.os.*
 import androidx.core.app.NotificationCompat
+import androidx.wear.remote.interactions.RemoteActivityHelper
 import com.google.android.gms.wearable.*
 import dev.trailpulse.core.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.*
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -46,6 +51,8 @@ class RecordingService: Service(), LocationListener {
     private lateinit var wake: PowerManager.WakeLock
     lateinit var alerts: BatteryAlerts; private set
     private val commands=mutableSetOf<String>()
+    private val watchPublisher=WatchStatePublisher()
+    private val watchScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private fun diskWork(block: () -> Unit) { disk.execute {
         runCatching(block).onFailure { error -> handler.post {
             recorder?.pause(true); RideLive.paused.value=true; saving=false
@@ -74,7 +81,7 @@ class RecordingService: Service(), LocationListener {
     }
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
         when(intent?.action) {
-            "START" -> startRide()
+            "START" -> startRide(openWatch=true)
             "PAUSE" -> { recorder?.pause(!RideLive.paused.value); RideLive.paused.value=recorder?.paused?:false; sendState() }
             "SAVE", "FINISH" -> finish()
             "SCAN" -> ble.scan()
@@ -87,7 +94,7 @@ class RecordingService: Service(), LocationListener {
         }
         return START_STICKY
     }
-    private fun startRide() {
+    private fun startRide(openWatch: Boolean=false) {
         if(recorder!=null || saving) return
         if(RideLive.pendingFinish.value!=null) { RideLive.message.value="Choose Save or Delete for the finished ride first"; sendState(); return }
         val bike=bikes.state.value.find(BikeStatus.targetAddress.value) ?: bikes.state.value.lastConnected()
@@ -100,6 +107,18 @@ class RecordingService: Service(), LocationListener {
         diskWork { db.rides().filter { it.endedAt==null }.forEach { db.put(it.copy(endedAt=db.samples(it.id).lastOrNull()?.at?:it.startedAt,interrupted=true)) }; db.put(ride); db.raw(ride.id,RawEvent(now,"BLE","inventory",BikeStatus.inventory.value)) }
         RideLive.message.value="Recording · waiting for GPS"
         startLocations()
+        sendState()
+        // A phone-initiated ride replaces the old always-running watch preview service.
+        // Request the watch UI once so while-in-use HR permission can start the ride service.
+        if(openWatch) watchScope.launch {
+            runCatching { withTimeout(15000) {
+                val nodes=Wearable.getCapabilityClient(this@RecordingService)
+                    .getCapability("trailpulse_live_hr_v04",CapabilityClient.FILTER_REACHABLE).await().nodes
+                val node=nodes.sortedByDescending { it.isNearby }.firstOrNull() ?: return@withTimeout
+                RemoteActivityHelper(this@RecordingService).startRemoteActivity(
+                    Intent(Intent.ACTION_VIEW,Uri.parse("trailpulse://watch/live")).addCategory(Intent.CATEGORY_BROWSABLE),node.id).await()
+            } }.onFailure { android.util.Log.w("TrailPulseWatch","Open the watch app to start ride heart rate",it) }
+        }
     }
     private fun startLocations() { runCatching {
         if(!locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) RideLive.message.value="Turn on precise GPS · bike telemetry remains live"
@@ -193,9 +212,14 @@ class RecordingService: Service(), LocationListener {
             getSharedPreferences("settings",0).getBoolean("imperial",false),ride?.startedAt?:0,
             metrics=metrics,altitudeM=if(ride!=null) s?.altitudeM else LiveSensors.fix.value?.takeIf { now-it.at in 0..5000 }?.altitude,
             ascentM=s?.ascentM,descentM=s?.descentM,pendingFinishId=pending?.id.orEmpty(),finishedAt=pending?.endedAt?:RideLive.finishedAt.value)
+        if(!watchPublisher.shouldPublish(state,SystemClock.elapsedRealtime())) return
         val req=PutDataRequest.create("/ride/state").setData(wire.encodeToString(state).toByteArray()).setUrgent()
-        Wearable.getDataClient(this).putDataItem(req)
+        Wearable.getDataClient(this).putDataItem(req).addOnSuccessListener { watchPublisher.didPublish(state) }
     }
+    fun watchPreview(node: String,visible: Boolean) { handler.post {
+        watchPublisher.preview(node,visible,SystemClock.elapsedRealtime())
+        if(visible) sendState()
+    } }
     private fun finish() {
         if(saving) return
         val ride=RideLive.ride.value ?: return
@@ -244,7 +268,7 @@ class RecordingService: Service(), LocationListener {
         }
     } }
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null); locations.removeUpdates(this); ble.close()
+        handler.removeCallbacksAndMessages(null); watchScope.cancel(); locations.removeUpdates(this); ble.close()
         LiveSensors.clearGps(); RideLive.sample.value=null
         val ride=RideLive.ride.value
         if(ride!=null && !saving) { diskWork { db.put(ride.copy(interrupted=true)) } }
@@ -255,6 +279,9 @@ class RecordingService: Service(), LocationListener {
 
 class WatchReceiver: WearableListenerService() {
     override fun onMessageReceived(e: MessageEvent) {
+        if(e.path=="/watch/preview") e.data.decodeToString().toBooleanStrictOrNull()?.let {
+            RecordingService.instance?.watchPreview(e.sourceNodeId,it)
+        }
         if(e.path=="/heart/live") runCatching { wire.decodeFromString<HeartSample>(e.data.decodeToString()) }.getOrNull()?.let {
             LiveSensors.heart(it); RecordingService.instance?.heart(it)
         }
